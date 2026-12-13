@@ -1,0 +1,190 @@
+from typing import TypedDict, Optional
+
+from langgraph.graph import StateGraph, START, END
+from langchain_groq import ChatGroq
+
+from config import GROQ_API_KEY, LLM_MODEL
+from src.query_understanding import understand_query, QueryDetails
+from src.vectorstore import retrieve_documents
+
+
+class HRState(TypedDict):
+    question: str
+    employee_location: Optional[str]
+    details: Optional[dict]
+    documents: list
+    answer: str
+    sources: list
+
+
+llm = ChatGroq(
+    model=LLM_MODEL,
+    temperature=0,
+    api_key=GROQ_API_KEY,
+)
+
+
+def understand_node(state: HRState):
+    details = understand_query(
+        state["question"],
+        state.get("employee_location")
+    )
+    return {"details": details.model_dump()}
+
+
+def check_location(state: HRState):
+    if state["details"]["needs_clarification"]:
+        return "clarification"
+    return "retrieve"
+
+
+def retrieve_node(state: HRState):
+    details = QueryDetails.model_validate(state["details"])
+    documents = retrieve_documents(state["question"], details)
+    return {"documents": documents}
+
+
+def check_documents(state: HRState):
+    if not state["documents"]:
+        return "no_documents"
+    return "generate"
+
+
+def generate_node(state: HRState):
+    # Group chunks by PDF filename and page. Keep every chunk in context,
+    # but expose one source reference per unique document-page pair.
+    grouped_sources = {}
+
+    for doc in state["documents"]:
+        metadata = doc.metadata
+        filename = metadata.get("filename", "Unknown")
+        page = metadata.get("page", "Unknown")
+
+        # Ingestion stores human-readable (1-based) page numbers.
+        key = (filename, page)
+        grouped_sources.setdefault(key, []).append(doc.page_content)
+
+    context_parts = []
+    sources = []
+
+    for i, ((filename, page), chunks) in enumerate(
+        grouped_sources.items(), start=1
+    ):
+        sources.append({
+            "id": i,
+            "filename": filename,
+            "page": page
+        })
+
+        context_parts.append(f"""
+Source [{i}]
+Document: {filename}
+Page: {page}
+Content:
+{"\n".join(chunks)}
+""")
+
+    context = "\n\n".join(context_parts)
+    details = state["details"]
+
+    prompt = f"""
+You are an HR assistant for TechNova Solutions Pvt. Ltd.
+
+Answer using ONLY the provided HR policy context.
+
+Rules:
+1. Never invent policy information or entitlements.
+2. If the context does not answer the question, say so.
+3. Consider both common and applicable location-specific policies.
+4. Cite factual claims using source IDs such as [1] and [2].
+5. Only cite sources that directly support your answer.
+6. Keep the answer simple and concise.
+7. Policy PDFs do not contain individual employee usage or balance
+   records unless such records are explicitly present in the context.
+
+Employee question:
+{state["question"]}
+
+Employee work location:
+{details.get("location")}, {details.get("state")}
+
+Policy context:
+{context}
+
+Answer:
+"""
+
+    response = llm.invoke(prompt)
+    return {
+        "answer": response.content,
+        "sources": sources
+    }
+
+
+def clarification_node(state: HRState):
+    return {
+        "answer": (
+            "Could you please clarify your work location? "
+            "Please provide your city or state so I can "
+            "retrieve the correct HR policy."
+        ),
+        "sources": []
+    }
+
+
+def no_documents_node(state: HRState):
+    return {
+        "answer": (
+            "I couldn't find relevant information in the "
+            "available HR policy documents. Please contact HR "
+            "for confirmation."
+        ),
+        "sources": []
+    }
+
+
+builder = StateGraph(HRState)
+
+builder.add_node("understand", understand_node)
+builder.add_node("retrieve", retrieve_node)
+builder.add_node("generate", generate_node)
+builder.add_node("clarification", clarification_node)
+builder.add_node("no_documents", no_documents_node)
+
+builder.add_edge(START, "understand")
+
+builder.add_conditional_edges(
+    "understand",
+    check_location,
+    {
+        "clarification": "clarification",
+        "retrieve": "retrieve"
+    }
+)
+
+builder.add_conditional_edges(
+    "retrieve",
+    check_documents,
+    {
+        "no_documents": "no_documents",
+        "generate": "generate"
+    }
+)
+
+builder.add_edge("generate", END)
+builder.add_edge("clarification", END)
+builder.add_edge("no_documents", END)
+
+hr_graph = builder.compile()
+
+
+def ask_hr(question: str, employee_location: str = None):
+    initial_state = {
+        "question": question,
+        "employee_location": employee_location,
+        "details": None,
+        "documents": [],
+        "answer": "",
+        "sources": []
+    }
+    return hr_graph.invoke(initial_state)
