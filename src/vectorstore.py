@@ -17,3 +17,57 @@ def get_vectorstore() -> Chroma:
         embedding_function=get_embeddings(),
         persist_directory=str(CHROMA_DIR),
     )
+
+
+def retrieve_documents(query: str, details, k: int = 4):
+    vs = get_vectorstore()
+
+    if details.needs_clarification:
+        return []
+
+    category = details.category
+    state = details.state
+
+    common_filter = {
+        "$and": [
+            {"scope": "common"},
+            {"category": category},
+        ]
+    }
+
+    common_docs = vs.similarity_search(
+        query, k=k, filter=common_filter
+    )
+
+    location_docs = []
+
+    if state:
+        location_filter = {
+            "$and": [
+                {"scope": "location"},
+                {"state": state},
+                {"category": category},
+            ]
+        }
+
+        location_docs = vs.similarity_search(
+            query, k=k, filter=location_filter
+        )
+
+    # Remove exact duplicate chunks without dropping distinct chunks
+    # that happen to come from the same PDF page.
+    unique_docs = []
+    seen = set()
+
+    for doc in common_docs + location_docs:
+        key = (
+            doc.metadata.get("filename"),
+            doc.metadata.get("page"),
+            doc.page_content.strip()
+        )
+
+        if key not in seen:
+            seen.add(key)
+            unique_docs.append(doc)
+
+    return unique_docs
