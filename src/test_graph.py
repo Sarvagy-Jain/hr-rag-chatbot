@@ -1,7 +1,4 @@
-<<<<<<< HEAD
 
-=======
->>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
 from src.graph import ask_hr
 
 
@@ -50,7 +47,6 @@ TEST_CASES = [
 
 
 def main():
-<<<<<<< HEAD
 
     for index, test in enumerate(TEST_CASES, start=1):
 
@@ -58,12 +54,6 @@ def main():
         print(f"TEST {index}: {test['name']}")
         print("=" * 70)
 
-=======
-    for index, test in enumerate(TEST_CASES, start=1):
-        print("\n" + "=" * 70)
-        print(f"TEST {index}: {test['name']}")
-        print("=" * 70)
->>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
         print("\nQUESTION:")
         print(test["question"])
 
@@ -77,10 +67,7 @@ def main():
             print(result["details"])
 
             print("\nSOURCES:")
-<<<<<<< HEAD
 
-=======
->>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
             if result["sources"]:
                 for source in result["sources"]:
                     print(
@@ -90,13 +77,8 @@ def main():
             else:
                 print("No sources retrieved.")
 
-<<<<<<< HEAD
         except Exception as e:
             print(f"\nERROR: {type(e).__name__}: {e}")
-=======
-        except Exception as error:
-            print(f"\nERROR: {type(error).__name__}: {error}")
->>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
 
 
 if __name__ == "__main__":
