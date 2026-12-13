@@ -59,8 +59,6 @@ def generate_node(state: HRState):
         metadata = doc.metadata
         filename = metadata.get("filename", "Unknown")
         page = metadata.get("page", "Unknown")
-
-        # Ingestion stores human-readable (1-based) page numbers.
         key = (filename, page)
         grouped_sources.setdefault(key, []).append(doc.page_content)
 
@@ -76,12 +74,14 @@ def generate_node(state: HRState):
             "page": page
         })
 
+        combined_content = "\n".join(chunks)
+
         context_parts.append(f"""
 Source [{i}]
 Document: {filename}
 Page: {page}
 Content:
-{"\n".join(chunks)}
+{combined_content}
 """)
 
     context = "\n\n".join(context_parts)
