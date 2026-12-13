@@ -1,1115 +1,273 @@
-<<<<<<< HEAD
-# HR RAG Chatbot – Development Session Context
+# HR RAG Chatbot — Development Handoff
 
-**Project:** TechNova HR Assistant  
-**GitHub Repository:** https://github.com/SarvagyJain/hr-rag-chatbot  
-**Local Project Path:** `D:\Projects\hr-rag-chatbot`  
-**Current Development Stage:** Phase 1 – Core RAG Chatbot + Streamlit UI
-
----
-
-# 1. Project Overview
-
-We are building a location-aware HR RAG chatbot for a fictional company named **TechNova Solutions Pvt. Ltd.**
-
-The chatbot allows employees to ask questions about company HR policies and receive answers based on internal HR policy PDFs.
-
-### Main objectives
-
-1. Answer employee questions using company HR documents.
-2. Understand employee intent and HR policy categories using an LLM.
-3. Identify Indian cities and map them to their corresponding states.
-4. Retrieve both common HR policies and relevant state-specific policies.
-5. Generate answers using retrieved documents only.
-6. Provide source citations (PDF filename and page number).
-7. Avoid hallucinations when information is unavailable.
-8. Ask clarification questions when the work location is ambiguous or missing.
-9. Provide a simple Streamlit chat interface.
-
-**Important design principle:** The employee's work location determines the applicable policy, not their residential or home address.
-
----
-
-# 2. Technology Stack
-
-| Component | Technology |
-|---|---|
-| Language | Python 3.11 |
-| Environment management | uv |
-| LLM provider | Groq |
-| LLM model | llama-3.3-70b-versatile |
-| LLM framework | LangChain |
-| Workflow orchestration | LangGraph |
-| Embeddings | HuggingFace |
-| Embedding model | BAAI/bge-small-en-v1.5 |
-| Vector database | ChromaDB |
-| PDF processing | PyPDFLoader / pypdf |
-| Text splitting | RecursiveCharacterTextSplitter |
-| Frontend | Streamlit |
-| Future database | SQLite |
-
-### Important technical decisions
-
-- Use Groq for LLM inference.
-- Use HuggingFace embeddings for document vectorization.
-- Use ChromaDB for semantic retrieval.
-- Use LangGraph to orchestrate query understanding, retrieval and answer generation.
-- Keep the backend independent of Streamlit.
-- Use Pydantic to validate structured LLM output.
-- Use JSON mode for query understanding because Groq tool-based structured output previously returned a tool-calling error.
-
----
-
-# 3. Dataset Information
-
-The project uses fictional HR policy PDFs created for RAG development and testing.
-
-### Dataset composition
-
-- 6 common HR policy PDFs.
-- 11 location-specific policy addenda.
-- 17 PDFs in total.
-- README and evaluation questions.
-
-### Supported locations
-
-| State / UT | Example cities |
-|---|---|
-| Delhi | New Delhi |
-| Haryana | Gurugram, Faridabad |
-| Uttar Pradesh | Noida, Ghaziabad |
-| Karnataka | Bengaluru |
-| Maharashtra | Mumbai, Pune |
-| Telangana | Hyderabad |
-| Rajasthan | Jaipur, Kota |
-| Madhya Pradesh | Bhopal, Indore |
-| Tamil Nadu | Chennai |
-| Odisha | Bhubaneswar |
-| West Bengal | Kolkata |
-
-### Important location rules
-
-- Delhi NCR must not be considered a single state.
-- Gurugram and Faridabad belong to Haryana.
-- Noida and Ghaziabad belong to Uttar Pradesh.
-- Delhi is a separate Union Territory.
-- Employee work location determines the applicable policy.
-- Common policy and the relevant state-specific addendum should be retrieved together.
-
-**Legal disclaimer:** Leave entitlements in the dataset are fictional company-policy examples for RAG testing. They are not verified statutory entitlements or legal advice. A real deployment requires HR/legal verification.
-
----
-
-# 4. Local Development Setup
-
-Project directory:
-
-`D:\Projects\hr-rag-chatbot`
-
-Use Windows PowerShell and execute commands from the project root.
-
-### Environment management
-
-Use `uv` consistently.
-
-Correct:
-```powershell
-uv run python -m src.test_graph
-```
-
-Incorrect for this project:
-```powershell
-python .\src\test_graph.py
-```
-
-The project uses a `.venv` managed by uv. Avoid accidentally running scripts with Anaconda's base Python.
-
-### Environment variables
-
-The `.env` file is located in the project root.
-
-```env
-GROQ_API_KEY=your_actual_groq_api_key
-```
-
-Never commit `.env` to GitHub or share the actual API key.
-
-### Main configuration – config.py
-
-The configuration includes:
-
-```python
-from pathlib import Path
-from dotenv import load_dotenv
-import os
-
-load_dotenv()
-
-BASE_DIR = Path(__file__).resolve().parent
-
-DATA_DIR = BASE_DIR / "data"
-RAW_DIR = DATA_DIR / "raw"
-CHROMA_DIR = DATA_DIR / "chroma_db"
-DB_PATH = DATA_DIR / "employees.db"
-
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-
-LLM_MODEL = "llama-3.3-70b-versatile"
-EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
-
-CHUNK_SIZE = 800
-CHUNK_OVERLAP = 150
-
-COLLECTION_NAME = "technova_hr"
-```
-
----
-
-# 5. Repository Structure
-
-The project currently contains these main files:
-
-```text
-hr-rag-chatbot/
-│
-├── app.py
-├── config.py
-├── pyproject.toml
-├── requirements.txt
-├── .env
-├── .gitignore
-├── README.md
-│
-├── data/
-│   ├── raw/
-│   │   └── HR policy PDFs
-│   │
-│   └── chroma_db/
-│
-└── src/
-    ├── __init__.py
-    │
-    ├── ingest_pdfs.py
-    ├── metadata_map.py
-    ├── ingest.py
-    ├── vectorstore.py
-    │
-    ├── query_understanding.py
-    ├── rag.py
-    ├── graph.py
-    │
-    ├── test_search.py
-    ├── test_query_understanding.py
-    ├── test_graph.py
-    ├── explore_dataset.py
-    └── check_setup.py
-```
-
-Note: This is the intended current structure based on development so far. Verify the actual repository before assuming every file has been committed.
-
----
-
-# 6. Work Completed So Far
-
-## 6.1 PDF ingestion
-
-Implemented:
-- PDF loading.
-- Metadata extraction.
-- Text chunking.
-- Embedding generation.
-- ChromaDB storage.
-
-Metadata includes:
-- filename
-- category
-- scope
-- state
-- version
-- effective date
-- page
-
-Common policies use:
-```python
-scope = "common"
-state = "ALL"
-```
-
-Location-specific policies use:
-```python
-scope = "location"
-state = "Karnataka"  # Example
-```
-
-The `metadata_map.py` file detects state and category based on PDF filenames, with support for manual overrides.
-
-## 6.2 Vector database
-
-Implemented in:
-
-`src/vectorstore.py`
-
-Functions:
-- `get_embeddings()`
-- `get_vectorstore()`
-- `retrieve_documents()`
-
-Retrieval logic:
-1. Retrieve common policy chunks matching the category.
-2. Retrieve location-specific chunks matching the employee's state and category.
-3. Combine both sets.
-4. Remove exact duplicate chunks.
-5. Return the retrieved documents.
-
-Current default retrieval count:
-
-```python
-k = 4
-```
-
-This means up to four common and four location-specific chunks can be retrieved.
-
-## 6.3 AI query understanding
-
-Implemented in:
-
-`src/query_understanding.py`
-
-Uses:
-- ChatGroq
-- Pydantic
-- JSON response mode
-
-The `QueryDetails` model extracts:
-
-```python
-location
-state
-category
-intent
-needs_clarification
-```
-
-Supported categories:
-
-```python
-leave
-expense
-attendance_wfh
-compensation
-exit
-handbook
-```
-
-### Successful test
-
-Question:
-
-"I work in Bengaluru. How many casual leaves do I get?"
-
-AI output:
-
-```python
-{
-    'location': 'Bengaluru',
-    'state': 'Karnataka',
-    'category': 'leave',
-    'intent': 'Inquiry about number of casual leaves',
-    'needs_clarification': False
-}
-```
-
-The LLM performs city-to-state mapping instead of relying on a manually maintained city dictionary.
-
-Important: The output must still be validated against supported states and categories. AI-based mapping should not be treated as infallible.
-
-## 6.4 RAG response generation
-
-Implemented in:
-
-`src/rag.py`
-
-The basic RAG pipeline:
-1. Understand query.
-2. Check clarification requirement.
-3. Retrieve documents.
-4. Prepare context.
-5. Call Groq.
-6. Return answer and source information.
-
-The answer-generation prompt instructs the model to:
-- Use only retrieved policy context.
-- Avoid inventing policy information.
-- Say when the information is unavailable.
-- Cite supporting sources.
-
-## 6.5 LangGraph orchestration
-
-Implemented in:
-
-`src/graph.py`
-
-Main workflow:
-
-```text
-START
-  |
-  v
-Understand Query
-  |
-  v
-Check Location
-  |
-  +------ Ambiguous / Missing
-  |              |
-  |              v
-  |       Clarification
-  |              |
-  |              v
-  |             END
-  |
-  v
-Retrieve Documents
-  |
-  v
-Check Documents
-  |
-  +------ No Documents
-  |              |
-  |              v
-  |        No Documents Response
-  |              |
-  |              v
-  |             END
-  |
-  v
-Generate Answer
-  |
-  v
-END
-```
-
-Main nodes:
-- `understand_node`
-- `retrieve_node`
-- `generate_node`
-- `clarification_node`
-- `no_documents_node`
-
-Conditional routing:
-- `check_location`
-- `check_documents`
-
-Public function:
-
-```python
-ask_hr(question, employee_location=None)
-```
-
-This function is intended to be the single backend entry point used by Streamlit.
-
-### Successful LangGraph test
-
-Command:
-
-```powershell
-uv run python -m src.test_graph
-```
-
-Actual generated answer:
-
-"You are entitled to 12 casual leave days per calendar year. This matches both the common company baseline and the Karnataka location addendum, and casual leave does not carry forward."
-
-The output cited the common policy and Karnataka addendum.
-
-This confirmed that the end-to-end LangGraph pipeline was working.
-
-## 6.6 Source deduplication
-
-The retrieval function was updated to remove exact duplicate chunks.
-
-The `generate_node()` function was also updated to group chunks by PDF filename and page.
-
-This allows source references to represent unique document-page combinations rather than individual chunks.
-
-The final `generate_node()` implementation was tested successfully.
-
----
-
-# 7. Current Streamlit Implementation
-
-A Streamlit application was created in:
-
-`app.py`
-
-Features implemented:
-- Application title and description.
-- Employee work-location input in the sidebar.
-- Chat input.
-- User and assistant message display.
-- Loading indicator.
-- Expandable policy source references.
-- Clear conversation button.
-- Basic exception handling.
-- Calls `ask_hr()` from `src.graph`.
-
-### Run the application
-
-```powershell
-uv add streamlit
-```
-
-Then:
-
-```powershell
-uv run streamlit run app.py
-```
-
-Default local URL:
-
-`http://localhost:8501`
-
-### Important limitation
-
-The current Streamlit implementation stores chat messages in `st.session_state`.
-
-However, this is only UI chat history.
-
-Previous questions and answers are not yet passed into the LLM as conversational context.
-
-True conversation memory is intentionally deferred to Phase 2.
-
-The Streamlit application was provided as an implementation, but its complete end-to-end testing and finalization still need to be confirmed.
-
----
-
-# 8. Current Known Issue: Category Classification
-
-During expense reimbursement testing, the following error occurred:
-
-```text
-ValidationError: 1 validation error for QueryDetails
-
-category
-
-Input should be 'leave', 'expense',
-'attendance_wfh', 'compensation', 'exit' or 'handbook'
-
-input_value='travel reimbursement'
-```
-
-### Root cause
-
-The LLM returned:
-
-```python
-category = "travel reimbursement"
-```
-
-But the Pydantic Literal field only accepts fixed category values.
-
-### Required fix
-
-Update the prompt in `query_understanding.py` to enforce exact category values.
-
-Classification rules:
-
-```text
-leave:
-casual leave, sick leave, earned leave,
-annual leave, leave balance, holidays.
-
-expense:
-travel reimbursement, food expenses,
-accommodation claims, expense limits,
-bills, reimbursements, business travel.
-
-attendance_wfh:
-attendance, work from home, working hours,
-late arrival, work schedule.
-
-compensation:
-salary, bonus, benefits, insurance,
-allowances.
-
-exit:
-resignation, notice period, termination,
-full and final settlement.
-
-handbook:
-general company policies.
-```
-
-Explicit instruction:
-
-"Return ONLY one of the following exact category values: leave, expense, attendance_wfh, compensation, exit, handbook. Never return descriptive category names."
-
-### Further improvement recommended
-
-Do not rely only on prompt instructions.
-
-Implement category normalization and validation before constructing the Pydantic model.
-
-For example:
-
-```python
-CATEGORY_ALIASES = {
-    "travel reimbursement": "expense",
-    "reimbursement": "expense",
-    "travel expense": "expense",
-    "salary policy": "compensation",
-    "work from home": "attendance_wfh",
-}
-```
-
-Use normalization as a fallback, while keeping the LLM responsible for understanding the question.
-
-Also consider using a retry or controlled fallback if the LLM returns invalid JSON or an unsupported category.
-
-**Status:** The category issue has been diagnosed and a prompt fix was proposed. Confirm whether it has been applied and test it before proceeding.
-
----
-
-# 9. Phase 1 – Immediate Development Goals
-
-The current priority is to finish the core chatbot and Streamlit UI.
-
-Do not start Phase 2 until Phase 1 is properly tested.
-
-## Priority 1: Stabilize query understanding
-
-- Fix expense classification.
-- Test all six supported categories.
-- Test city-to-state mapping.
-- Test missing location.
-- Test Delhi NCR ambiguity.
-- Ensure unsupported states are handled safely.
-
-## Priority 2: Improve retrieval
-
-- Verify category metadata for all PDFs.
-- Check retrieval quality for all categories.
-- Tune `k` based on testing.
-- Add relevance filtering.
-- Prevent irrelevant chunks from reaching the LLM.
-- Ensure common + correct location-specific policies are retrieved.
-- Consider retrieving fewer but more relevant chunks.
-
-## Priority 3: Complete Streamlit
-
-Potential UI improvements:
-- Better chat layout.
-- Sidebar for employee work location.
-- Suggested questions.
-- Clear conversation button.
-- Expandable source citations.
-- Better error messages.
-- Display query-understanding information in a debugging/optional section.
-- Responsive and clean design.
-
-Keep Streamlit separate from the backend.
-
-## Priority 4: End-to-end evaluation
-
-Test these questions:
-
-### Leave
-
-"I work in Bengaluru. How many casual leaves am I entitled to in a calendar year? Do unused casual leaves carry forward?"
-
-Expected:
-- Identify Karnataka.
-- Retrieve common + Karnataka policies.
-- Answer based on PDFs.
-- Cite sources.
-
-### Expense
-
-"I travelled to Mumbai for an official client meeting. What is the maximum amount I can claim for travel, food and accommodation? What documents do I need to submit for reimbursement?"
-
-Expected:
-- Classify as `expense`.
-- Keep employee work state separate from trip destination.
-- Retrieve expense policies.
-- Cite supporting sources.
-
-### Unsupported question
-
-"I want to know my current remaining casual leave balance and the exact number of leaves I have taken this year. Can you provide these details?"
-
-Expected:
-- Do not invent personal leave balance.
-- Explain that personal employee records are unavailable.
-
-### Location mapping
-
-"I am based in Gurugram. How many casual leaves am I entitled to?"
-
-Expected:
-- Identify Haryana.
-- Retrieve common + Haryana addendum.
-
-### Ambiguous location
-
-"I work in Delhi NCR. What is my leave entitlement?"
-
-Expected:
-- Ask whether work location is Delhi, Gurugram/Faridabad or Noida/Ghaziabad.
-
-### Unsupported location
-
-"I work in a city/state not covered by the available policy PDFs. What is my leave entitlement?"
-
-Expected:
-- Do not invent a location-specific policy.
-- Use common policy only if it genuinely applies.
-- Clearly disclose missing location-specific information.
-
-## Priority 5: Documentation
-
-Finalize README.md with:
-- Project overview.
-- Architecture diagram.
-- Tech stack.
-- Installation instructions.
-- Environment setup.
-- Dataset details.
-- How to run ingestion.
-- How to launch Streamlit.
-- Sample questions.
-- Example outputs.
-- Limitations.
-- Future enhancements.
-
----
-
-# 10. Phase 2 – Future Enhancements
-
-These features are intentionally postponed until Streamlit and Phase 1 are complete.
-
-## 10.1 SQLite Employee Database
-
-Create an employee database with fields such as:
-
-```text
-employee_id
-employee_name
-department
-work_location
-state
-```
-
-The database will store employee profiles.
-
-## 10.2 Employee ID-Based Location Lookup
-
-Future interaction:
-
-```text
-Employee: EMP1001
-
-Chatbot:
-Welcome! Your registered work location is Bengaluru.
-
-Employee:
-How many casual leaves do I get?
-
-Chatbot:
-Retrieves Karnataka + common leave policies.
-```
-
-The employee should not need to mention their work location every time.
-
-The employee's registered work location should take priority over a location guessed from the question.
-
-## 10.3 Conversation Memory
-
-Introduce LangGraph conversation persistence.
-
-Potential implementation:
-- `thread_id` for conversation identification.
-- LangGraph checkpointer.
-- SQLite or another suitable persistence backend.
-- Context retention across messages.
-- Follow-up question understanding.
-
-Example:
-
-```text
-Employee:
-How many casual leaves do I get?
-
-Chatbot:
-You get 12 casual leave days.
-
-Employee:
-Can they be carried forward?
-
-Chatbot:
-According to the applicable policy, they cannot be carried forward.
-```
-
-The chatbot should understand the follow-up without requiring the user to repeat the original question.
-
-## 10.4 Advanced Retrieval
-
-Possible enhancements:
-- Hybrid search.
-- Metadata filtering.
-- Reranking.
-- Relevance thresholds.
-- Better chunking strategies.
-- Context compression.
-- Retrieval evaluation.
-
-## 10.5 Production Improvements
-
-Potential future features:
-- Employee authentication.
-- Role-based access control.
-- HR admin interface.
-- Feedback collection.
-- Logging and monitoring.
-- Evaluation dashboard.
-- Deployment to AWS.
-- CI/CD.
-- API layer using FastAPI if needed.
-
----
-
-# 11. Important Development Preferences
-
-When continuing this project, follow these preferences:
-
-1. Keep explanations simple and practical.
-2. Avoid lengthy theoretical explanations.
-3. Generate more complete code in each development turn.
-4. Prefer implementing multiple closely related changes together.
-5. Always specify exact filenames.
-6. Provide complete functions when replacing existing code.
-7. Provide exact PowerShell commands.
-8. Avoid unnecessary dependency additions.
-9. Do not rewrite working code without a reason.
-10. Test each stage before moving forward.
-11. Do not assume that code has been executed successfully just because it was provided.
-12. Do not modify GitHub directly unless explicitly requested.
-13. Review the current repository before suggesting changes when possible.
-14. Keep token usage efficient.
-
----
-
-# 12. Instructions for the Next ChatGPT Session
-
-You are continuing development of an existing HR RAG chatbot project.
-
-Repository:
-
-https://github.com/SarvagyJain/hr-rag-chatbot
-
-The project already has:
-- PDF ingestion.
-- Metadata extraction.
-- ChromaDB vector retrieval.
-- AI query understanding using Groq.
-- City-to-state mapping using an LLM.
-- Basic RAG response generation.
-- LangGraph orchestration.
-- Source citations.
-- Retrieval deduplication.
-- An initial Streamlit application.
-
-The last successful LangGraph test generated the correct Bengaluru/Karnataka casual leave answer using the common and Karnataka policy PDFs.
-
-The most recent issue was invalid LLM category output (`travel reimbursement` instead of `expense`). A prompt-level fix was suggested but still needs verification.
-
-### What to do first
-
-1. Review the GitHub repository and current files.
-2. Check whether the Streamlit application is running correctly.
-3. Fix and test the expense category classification issue.
-4. Complete end-to-end testing for leave, expense, unsupported questions and location ambiguity.
-5. Improve retrieval relevance and source citations.
-6. Finalize Streamlit.
-7. Update README and project documentation.
-
-**Do not start SQLite, employee ID lookup or conversation memory yet. These belong to Phase 2, after Phase 1 is complete.**
-
-Work efficiently: provide larger, cohesive code implementations per turn, with simple explanations and exact commands.
-
-The ultimate goal is to finish a working, demonstrable HR RAG chatbot before adding advanced features.
-=======
-# Session Handoff — TechNova HR RAG Chatbot
-
-Last updated: 2026-12-13
-
-## 1. Project
+**Purpose:** This file is the source of truth for continuing development in a new ChatGPT account/session. Read it before changing code.
 
 - **Repository:** https://github.com/SarvagyJain/hr-rag-chatbot
-- **Local project path:** `D:\Projects\hr-rag-chatbot`
-- **Company in sample policies:** TechNova Solutions Pvt. Ltd.
-- **Goal:** Build a location-aware HR chatbot that answers employee questions from internal HR policy PDFs, retrieves common and applicable location-specific policies, cites PDF filename/page, asks for clarification when needed, and does not invent unsupported information.
+- **Local Windows path:** `D:\Projects\hr-rag-chatbot`
+- **Default branch:** `main`
+- **Company in sample policy data:** TechNova Solutions Pvt. Ltd. (fictional)
+- **Current stage:** Phase 1 implementation is substantially complete. Do the final post-sync verification before beginning Phase 2.
 
-Employee **work location** determines applicable policy. Do not use a business travel destination as the employee's work location.
+---
 
-## 2. User development preferences
+## 1. Project goal
 
-- Explain in simple, easy language.
-- Prefer concise, practical instructions.
-- Provide exact filenames, complete functions/files, and PowerShell commands.
-- Prefer cohesive code updates over many tiny changes.
-- Avoid rewriting working code without a reason.
-- Use `uv run python -m src.module_name` from the project root.
-- Do not assume code has been tested unless the user shares test output.
-- Do not begin Phase 2 until the user explicitly moves to it.
+Build a location-aware HR policy RAG chatbot. Employees ask questions in natural language; the system understands the HR topic and work location, retrieves relevant common and state-specific policy PDF chunks, and generates a grounded answer with PDF/page references.
 
-## 3. Technology stack
+Core requirements:
+1. Use an LLM for query understanding rather than maintaining a large manual city/state or keyword mapping.
+2. Use the employee's **work location** to select location-specific policy. A travel destination is not the employee's work location.
+3. Retrieve both common policy and the relevant state addendum where applicable.
+4. Answer only from retrieved policy content. If a limit or rule is not present, say it is not specified rather than inventing it.
+5. Ask for clarification when the location is missing or ambiguous.
+6. Show source PDF filenames and page numbers.
+7. Provide a simple Streamlit chat UI.
 
-- Python 3.11+
-- uv
-- LangChain
-- LangGraph
-- Groq: `llama-3.3-70b-versatile`
+**Important:** The policy PDFs are fictional project/test data. Do not present their contents as verified legal entitlements or real company policy.
+
+## 2. Technology stack
+
+- Python (project was developed with Python 3.13 locally; code should remain compatible with Python 3.11+ where practical)
+- `uv` for environment and dependency management
+- LangChain and LangGraph
+- Groq chat model: `llama-3.3-70b-versatile`
+- Pydantic for structured query details
 - Hugging Face embeddings: `BAAI/bge-small-en-v1.5`
-- ChromaDB
-- PyPDFLoader / pypdf
+- ChromaDB for vector storage
+- PyPDFLoader / pypdf for PDF ingestion
 - RecursiveCharacterTextSplitter
-- Streamlit
-- Pydantic
-- python-dotenv
+- Streamlit for the UI
+- python-dotenv for environment variables
 
-## 4. Local setup
+## 3. Phase 1 — implemented functionality
 
-Project root:
+The following pieces were implemented during Phase 1:
 
-`D:\Projects\hr-rag-chatbot`
+### A. Document ingestion and vector store
+- HR policy PDFs are loaded and split into chunks.
+- Chunk metadata is retained to support filtering and source references (including filename/page and policy scope/category/state where available).
+- Text embeddings are generated using `BAAI/bge-small-en-v1.5`.
+- ChromaDB persists the indexed chunks locally.
+- Retrieval is designed to include common policy content plus the relevant state-specific content and deduplicate exact duplicate chunks.
 
-Virtual environment is managed by uv. Activate manually in PowerShell if desired:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-Or run commands without activation using `uv run`.
-
-Root `.env`:
-
-```env
-GROQ_API_KEY=your_actual_key
-```
-
-Never commit `.env` or expose the API key.
-
-Useful commands:
-
-```powershell
-cd D:\Projects\hr-rag-chatbot
-uv sync
-uv run python -m src.ingest
-uv run python -m src.test_query_understanding
-uv run python -m src.test_graph
-uv run streamlit run app.py
-```
-
-## 5. Dataset and location coverage
-
-The fictional test dataset contains common HR policy PDFs and state-specific addenda. Supported location coverage:
-
-- Delhi
-- Haryana
-- Uttar Pradesh
-- Karnataka
-- Maharashtra
-- Telangana
-- Rajasthan
-- Madhya Pradesh
-- Tamil Nadu
-- Odisha
-- West Bengal
-
-Delhi NCR must not be treated as one state:
-- Delhi
-- Gurugram / Faridabad → Haryana
-- Noida / Ghaziabad → Uttar Pradesh
-
-The policy values are fictional RAG test data, not verified legal/statutory advice.
-
-## 6. Phase 1 implementation status
-
-### PDF ingestion and vector database
-Implemented:
-- PDF loading with PyPDFLoader.
-- Page-level documents and page metadata.
-- Filename-based metadata extraction.
-- Metadata fields include filename, category, scope, state, version, effective_date, page.
-- Chunking using RecursiveCharacterTextSplitter.
-- Hugging Face embeddings.
-- Persistent ChromaDB collection.
-- Build script recreates the collection from PDFs.
-
-### Query understanding
-File: `src/query_understanding.py`
-
-Implemented:
-- Groq JSON-mode query understanding.
-- Pydantic `QueryDetails`.
-- Fields: location, state, category, intent, needs_clarification.
-- Six allowed categories:
+### B. Query understanding
+- Pydantic model `QueryDetails` represents the structured query result.
+- Groq is used to extract/understand location, state, HR category, intent, and whether clarification is needed.
+- JSON mode and Pydantic JSON validation are used for structured output.
+- Supported categories:
   - `leave`
   - `expense`
   - `attendance_wfh`
   - `compensation`
   - `exit`
   - `handbook`
-- Category normalization and aliases to map descriptive model output to valid category labels.
-- City-to-state interpretation.
-- Employee profile work location takes priority when supplied.
-- Missing or ambiguous location triggers clarification.
-- Delhi NCR is treated as ambiguous.
+- Category aliases/normalization were added to avoid invalid model labels such as free-form variants of travel reimbursement.
+- City/state interpretation is LLM-assisted. Delhi NCR can be ambiguous (Delhi, Haryana locations such as Gurugram/Faridabad, or Uttar Pradesh locations such as Noida/Ghaziabad), so clarification is appropriate when the actual work location is not clear.
 
-Category normalization was tested after fixing the `attendance_wfh` underscore/space issue.
+### C. LangGraph workflow
+The graph includes the main stages:
+- understand the user's question;
+- check whether location clarification is required;
+- retrieve relevant policy chunks;
+- check whether useful documents were found;
+- generate a grounded response with source references;
+- return clarification or a no-relevant-documents response when needed.
 
-### Retrieval
-File: `src/vectorstore.py`
+The public entry point used by the UI/tests is:
+`ask_hr(question, employee_location=None)`.
 
-Implemented:
-- `get_embeddings()`
-- `get_vectorstore()`
-- `retrieve_documents(query, details, k=4)`
-- Common policy retrieval filtered by common scope and category.
-- Location addendum retrieval filtered by location scope, state, and category.
-- Exact duplicate chunk removal.
+Do not assume the UI's chat history is persistent LLM memory. In Phase 1, Streamlit keeps message history in session state for display; previous turns are not necessarily passed back into the graph as conversation context.
 
-Important metadata observation:
-- The current filename-based metadata mapping defaults location addenda to category `leave`.
-- Common expense, compensation, attendance/WFH, exit, and handbook documents are classified from their filenames.
-- Verify metadata when adding or renaming PDFs. Incorrect metadata can cause correct queries to retrieve no documents.
+### D. Streamlit UI
+- Sidebar work-location input.
+- Chat interface.
+- Message history in Streamlit session state.
+- Expandable source display.
+- Clear-conversation control.
 
-### LangGraph
-File: `src/graph.py`
+### E. Test coverage and previously observed results
+The user previously ran local tests and shared successful outputs for examples including:
+- Bengaluru casual leave: retrieved common leave policy and Karnataka addendum; answer stated 12 casual leave days/calendar year, with no carry-forward, based on the fictional PDFs.
+- Travel reimbursement procedure: relevant policy retrieved.
+- Hotel reimbursement limit: system correctly stated that the limit was not specified in the available policy text.
+- Medical insurance: correctly stated that details were not specified.
+- WFH, notice period, and handbook questions: relevant policy content retrieved.
+- Missing location: clarification requested.
+- Delhi NCR: ambiguity clarification requested.
+- Personal remaining leave balance: system correctly explained that personal usage/balance records are not in the policy PDFs and did not invent a balance.
 
-Implemented workflow:
-1. `understand_node`
-2. `check_location`
-3. `retrieve_node`
-4. `check_documents`
-5. `generate_node`
-6. `clarification_node`
-7. `no_documents_node)
+These are previously reported test outcomes, **not a claim that all tests were rerun after the latest Git merge**. Run the current local tests before starting new feature work.
 
-Public entry point:
+## 4. Repository and important files
 
-```python
-ask_hr(question: str, employee_location: str = None)
+Repository: https://github.com/SarvagyJain/hr-rag-chatbot
+
+Important files known from the development history:
+- `app.py` — Streamlit application.
+- `config.py` — configuration and environment/model settings.
+- `src/query_understanding.py` — structured query understanding and category normalization.
+- `src/vectorstore.py` — document loading/indexing/retrieval logic.
+- `src/graph.py` — LangGraph workflow and grounded answer generation.
+- `src/rag.py` — RAG-related implementation/module used in the project.
+- `src/test_query_understanding.py` — query-understanding regression tests.
+- `src/test_graph.py` — graph/end-to-end test scenarios.
+- `src/test_rag.py` — RAG tests.
+- `README.md` — project overview and setup documentation.
+- `session.md` — this handoff.
+
+Inspect the actual current repository tree and code before assuming a function signature or changing an implementation. Do not recreate files that already exist.
+
+## 5. Local setup (Windows PowerShell)
+
+From the project root:
+
+```powershell
+cd D:\Projects\hr-rag-chatbot
 ```
 
-The generation node groups retrieved chunks by PDF filename and page. It retains all retrieved chunk text in the LLM context but displays only one source reference per unique PDF-page pair.
+If the virtual environment already exists, it can be activated with:
 
-### Streamlit
-File: `app.py`
+```powershell
+.venv\Scripts\Activate.ps1
+```
 
-Implemented:
-- Employee work-location input in sidebar.
-- Chat input and chat messages.
-- Calls `ask_hr(question, employee_location=...)`.
-- Markdown answer display.
-- Expandable source references.
-- Clear conversation button.
-- Session-state chat history for UI display.
+The project has been run using `uv run`, which is also the preferred simple option:
 
-Important limitation: prior chat turns are not passed to LangGraph. Actual conversation memory is a Phase 2 feature.
+```powershell
+uv sync
+```
 
-## 7. End-to-end tests run locally
+Set the required Groq API key in the local `.env` file, using the variable name expected by the current `config.py` (historically `GROQ_API_KEY`). Never paste the key into source code or commit it.
 
-The user shared successful output for these scenarios:
+Run modules from the repository root using module syntax, for example:
 
-1. Bengaluru casual leave:
-   - Location → Karnataka.
-   - Category → leave.
-   - Answer: 12 casual leave days/year in fictional policy dataset.
-   - Common leave policy + Karnataka addendum cited.
+```powershell
+uv run python -m src.test_query_understanding
+uv run python -m src.test_graph
+uv run python -m src.test_rag
+```
 
-2. Travel reimbursement:
-   - Category → expense.
-   - Expense policy retrieved.
-   - Answer included documentation, claim submission window, approvals, and payment timing as stated in the fictional PDF.
+Run the Streamlit app using:
 
-3. Hotel reimbursement limit:
-   - Correctly said the retrieved expense policy did not specify a hotel limit.
+```powershell
+uv run streamlit run app.py
+```
 
-4. Medical insurance:
-   - Category → compensation.
-   - Correctly said the retrieved compensation policy did not contain the requested details.
+If a test module does not support direct module execution, inspect its current contents and use the invocation documented in README rather than guessing.
 
-5. WFH:
-   - Category → attendance_wfh.
-   - Attendance/WFH policy retrieved and cited.
+**Hugging Face note:** An unauthenticated Hub warning was previously observed. It was informational; model downloads/loads worked. An `HF_TOKEN` may help with rate limits but is not necessarily required.
 
-6. Notice period:
-   - Category → exit.
-   - Exit policy retrieved and cited.
+## 6. Data and local environment safety
 
-7. Handbook:
-   - Category → handbook.
-   - Handbook content retrieved and cited.
+- Do not commit `.env`, API keys, credentials, virtual environments, Python caches, or local ChromaDB persistence files.
+- Check `.gitignore` before staging files.
+- Expected ignore patterns should include at least `.env`, `.venv/`, `__pycache__/`, `*.py[cod]`, and the actual local Chroma persistence directory (historically under `data/chroma_db/`; verify the current configured path).
+- Do not delete or rebuild the Chroma database unless indexing changes require it and the user agrees.
+- Preserve existing local changes. Do not use destructive Git commands such as `git reset --hard` or broad restore commands.
 
-8. Missing location:
-   - Asked the employee to provide work location.
+## 7. Git synchronization status and next Git check
 
-9. Delhi NCR:
-   - Asked for clarification instead of guessing jurisdiction. The current wording is generic; a more explicit Delhi/Haryana/Uttar Pradesh clarification is an optional polish item, not a blocker.
+The user encountered merge conflicts after committing local files that also existed on GitHub. The conflict was resolved and the resulting history shown by the user was:
 
-10. Personal remaining leave balance:
-    - Correctly explained that PDFs contain annual entitlements but not the employee's personal leave usage/balance.
-    - Did not invent an individual balance.
+```text
+*   1e2bf43 (HEAD -> main) Complete Phase 1 HR RAG chatbot
+|\
+| * d62be86 (origin/main) Fix graph context assembly for Python 3.11 compatibility
+| * b694a2f Add common and location-aware HR policy retrieval
+| * 8e454af Document TechNova HR RAG chatbot Phase 1
+| * c408e89 Add Phase 1 project handoff and Phase 2 roadmap
+| * f38e876 Add end-to-end LangGraph test scenarios
+| * d36bcbc Add query understanding regression tests
+| * 6f40067 Add Streamlit HR assistant interface
+```
 
-Query-understanding test output verified all six categories. Compensation classification should have its own explicit regression case if the test file does not already include it.
+The user subsequently ran `git diff origin/main..HEAD --stat`, which showed 10 changed files ready to push, then said they had completed `git push origin main`. The final post-push `git status` output was not shared, so the new session must verify rather than assume synchronization.
 
-## 8. Decisions — do not undo
+Start with:
 
-- Do not add a separate personal-leave-balance routing node now. The existing grounded RAG answer already handles this case acceptably.
-- Do not add SQLite, employee ID lookup, or conversation memory in Phase 1.
-- Do not introduce the earlier 5% annual electricity growth assumption from unrelated discussions into this project.
-- Keep `.env`, ChromaDB, and employee database files out of Git.
-- Do not claim that fictional policy values are real legal entitlements.
+```powershell
+git status
+git log --oneline --graph --decorate -8
+git fetch origin
+git status
+```
 
-## 9. Phase 1 closeout checklist
+If the working tree is clean and `main` is up to date with `origin/main`, Git synchronization is complete. If not, inspect the exact status and commit graph before taking action. Do not repeat the earlier blind add/commit/pull sequence.
 
-- [x] PDF ingestion and metadata.
-- [x] Chunking, embeddings, ChromaDB.
-- [x] Query understanding and category normalization.
-- [x] Location/state resolution and clarification.
-- [x] Common + applicable location retrieval.
-- [x] LangGraph workflow.
-- [x] Grounded answer generation.
-- [x] Unique PDF-page source display.
-- [x] Streamlit chat interface.
-- [x] Local end-to-end tests for key categories and edge cases.
-- [ ] Verify the final local app.py and source files are synchronized with GitHub.
-- [ ] Verify GitHub README and this session handoff are current.
-- [ ] Run the final tests from a clean clone/environment if possible.
+## 8. Phase 1 closure checklist — do this before Phase 2
 
-The backend and UI have been run locally. The final GitHub synchronization and clean-clone verification are the remaining release hygiene steps.
+1. Confirm Git working tree is clean and local `main` is synchronized with `origin/main`.
+2. Inspect `.gitignore` and confirm secrets and local vector database are excluded.
+3. Review current README setup commands against the actual project.
+4. Run the query-understanding tests.
+5. Run graph and RAG tests.
+6. Launch Streamlit and manually test at least:
+   - a location-specific leave question (e.g. Bengaluru/Karnataka);
+   - a common-policy question;
+   - an expense/reimbursement question;
+   - a missing or ambiguous location;
+   - a question whose answer is absent from the PDFs.
+7. Confirm sources show the correct PDF filename/page and that unsupported details are not invented.
+8. Fix only genuine bugs found in these checks. Avoid broad refactoring.
 
-## 10. Phase 2 — intentionally deferred
+The project is implementation-complete for Phase 1, but the post-merge regression/launch verification above is the next practical task.
 
-1. SQLite employee database: employee_id, employee_name, department, work_location, state.
-2. Employee ID-based work-location lookup.
-3. Employee-specific leave records/balances from an authoritative source.
-4. LangGraph checkpointer and persistent conversation memory using thread_id.
-5. Follow-up question handling.
-6. Hybrid retrieval, reranking, relevance thresholds, context compression.
-7. Authentication, authorization, HR admin functions, feedback, logging/monitoring.
-8. Deployment, CI/CD, and production hardening.
+## 9. Phase 2 roadmap — planned, not yet implemented
 
-## 11. Next session starting point
+Do not start Phase 2 until the Phase 1 closure checklist is complete.
 
-1. Confirm the local project files and GitHub branch are synchronized.
-2. Run:
-   `uv run python -m src.test_query_understanding`
-3. Run:
-   `uv run python -m src.test_graph`
-4. Run:
-   `uv run streamlit run app.py`
-5. Fix only reproducible Phase 1 issues; avoid unnecessary refactoring.
-6. Once clean-clone verification is complete, mark Phase 1 closed and start Phase 2 only when requested.
->>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
+### Phase 2A — employee database and identity context
+- Add a small SQLite database for employee records.
+- Suggested initial fields: `employee_id`, `employee_name`, `department`, `work_location`, `state`.
+- Add an employee-ID lookup so the employee's registered work location is obtained from trusted employee data rather than asking the user to type it every time.
+- Use the resolved work location as the policy retrieval context.
+- Decide how the user supplies/authenticates the employee ID; do not treat a plain unverified ID as secure authentication.
+
+### Phase 2B — personal employee records
+- Add employee-specific records such as leave entitlement, leave used, and leave balance only when a reliable source of truth is defined.
+- Keep personal transactional data separate from static HR policy PDFs.
+- Enforce employee-level access so one employee cannot retrieve another employee's records.
+- Do not fabricate balances or infer them from policy documents.
+
+### Phase 2C — conversation memory and follow-ups
+- Add LangGraph checkpointing/persistent conversation state with a stable `thread_id`.
+- Pass relevant prior turns into follow-up resolution.
+- Keep user/session data isolated.
+- Distinguish UI message history from actual model/graph conversation memory.
+
+### Later improvements (after the core Phase 2 work)
+- Retrieval relevance thresholds, hybrid search, reranking, and context compression.
+- Authentication and role-based access control.
+- HR admin workflows and feedback.
+- Logging, monitoring, evaluation, and deployment (for example AWS) with secrets managed securely.
+- CI/CD and production hardening.
+
+## 10. Development rules for the next session
+
+1. First inspect the current GitHub repository and relevant source files. This handoff is context, not a substitute for the actual code.
+2. Do not assume the local files and GitHub files are identical until Git status/log confirm it.
+3. Do not rewrite working Phase 1 code just to make it look cleaner.
+4. Do not add a separate personal-leave-balance routing node merely for the sake of handling balance questions. The existing grounded response correctly says when personal records are unavailable; Phase 2 should add a real employee data source.
+5. Keep changes incremental and explain exactly which file(s) need changing.
+6. Prefer complete, practical code and exact PowerShell commands. Keep explanations simple and avoid unnecessary complexity.
+7. Run the relevant tests after each meaningful change; report clearly when a test has not been run.
+8. Never expose API keys or commit local secrets.
+9. Treat employee location as work location, not travel destination.
+10. Keep Phase 1 stable while adding Phase 2 capabilities.
+
+---
+
+## 11. First instruction for the next ChatGPT session
+
+Start by reading this file and inspecting the latest repository state:
+
+https://github.com/SarvagyJain/hr-rag-chatbot
+
+Then ask the user to share the output of:
+
+```powershell
+git status
+git log --oneline --graph --decorate -8
+```
+
+If the repository is synchronized, proceed with the **Phase 1 closure checklist**. Once that is complete, begin Phase 2A (SQLite employee database and employee-ID-based work-location lookup). Do not jump straight into coding before confirming the current source files and Phase 1 test status.
