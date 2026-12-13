@@ -1,4 +1,7 @@
+<<<<<<< HEAD
 
+=======
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
 from typing import TypedDict, Optional
 
 from langgraph.graph import StateGraph, START, END
@@ -9,7 +12,10 @@ from src.query_understanding import understand_query, QueryDetails
 from src.vectorstore import retrieve_documents
 
 
+<<<<<<< HEAD
 # 1. Define workflow state
+=======
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
 class HRState(TypedDict):
     question: str
     employee_location: Optional[str]
@@ -19,7 +25,10 @@ class HRState(TypedDict):
     sources: list
 
 
+<<<<<<< HEAD
 # 2. Initialize LLM
+=======
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
 llm = ChatGroq(
     model=LLM_MODEL,
     temperature=0,
@@ -27,13 +36,18 @@ llm = ChatGroq(
 )
 
 
+<<<<<<< HEAD
 # 3. Node: Understand employee query
 def understand_node(state: HRState):
 
+=======
+def understand_node(state: HRState):
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     details = understand_query(
         state["question"],
         state.get("employee_location")
     )
+<<<<<<< HEAD
 
     return {
         "details": details.model_dump()
@@ -78,10 +92,37 @@ def check_documents(state: HRState):
 def generate_node(state: HRState):
 
     # Group retrieved chunks by PDF filename and page
+=======
+    return {"details": details.model_dump()}
+
+
+def check_location(state: HRState):
+    if state["details"]["needs_clarification"]:
+        return "clarification"
+    return "retrieve"
+
+
+def retrieve_node(state: HRState):
+    details = QueryDetails.model_validate(state["details"])
+    documents = retrieve_documents(state["question"], details)
+    return {"documents": documents}
+
+
+def check_documents(state: HRState):
+    if not state["documents"]:
+        return "no_documents"
+    return "generate"
+
+
+def generate_node(state: HRState):
+    # Group chunks by PDF filename and page. Keep every chunk in context,
+    # but expose one source reference per unique document-page pair.
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     grouped_sources = {}
 
     for doc in state["documents"]:
         metadata = doc.metadata
+<<<<<<< HEAD
 
         filename = metadata.get("filename", "Unknown")
         page = metadata.get("page", "Unknown")
@@ -98,6 +139,13 @@ def generate_node(state: HRState):
         grouped_sources[key].append(doc.page_content)
 
     # Build context and unique source references
+=======
+        filename = metadata.get("filename", "Unknown")
+        page = metadata.get("page", "Unknown")
+        key = (filename, page)
+        grouped_sources.setdefault(key, []).append(doc.page_content)
+
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     context_parts = []
     sources = []
 
@@ -121,7 +169,10 @@ Content:
 """)
 
     context = "\n\n".join(context_parts)
+<<<<<<< HEAD
 
+=======
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     details = state["details"]
 
     prompt = f"""
@@ -136,6 +187,11 @@ Rules:
 4. Cite factual claims using source IDs such as [1] and [2].
 5. Only cite sources that directly support your answer.
 6. Keep the answer simple and concise.
+<<<<<<< HEAD
+=======
+7. Policy PDFs do not contain individual employee usage or balance
+   records unless such records are explicitly present in the context.
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
 
 Employee question:
 {state["question"]}
@@ -150,13 +206,17 @@ Answer:
 """
 
     response = llm.invoke(prompt)
+<<<<<<< HEAD
 
+=======
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     return {
         "answer": response.content,
         "sources": sources
     }
 
 
+<<<<<<< HEAD
 
 # 8. Node: Ask for location clarification
 def clarification_node(state: HRState):
@@ -180,13 +240,26 @@ def clarification_node(state: HRState):
 
     return {
         "answer": answer,
+=======
+def clarification_node(state: HRState):
+    return {
+        "answer": (
+            "Could you please clarify your work location? "
+            "Please provide your city or state so I can "
+            "retrieve the correct HR policy."
+        ),
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
         "sources": []
     }
 
 
+<<<<<<< HEAD
 # 9. Node: Handle missing documents
 def no_documents_node(state: HRState):
 
+=======
+def no_documents_node(state: HRState):
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     return {
         "answer": (
             "I couldn't find relevant information in the "
@@ -197,7 +270,10 @@ def no_documents_node(state: HRState):
     }
 
 
+<<<<<<< HEAD
 # 10. Build LangGraph workflow
+=======
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
 builder = StateGraph(HRState)
 
 builder.add_node("understand", understand_node)
@@ -233,9 +309,13 @@ builder.add_edge("no_documents", END)
 hr_graph = builder.compile()
 
 
+<<<<<<< HEAD
 # 11. Public function to run chatbot
 def ask_hr(question: str, employee_location: str = None):
 
+=======
+def ask_hr(question: str, employee_location: str = None):
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     initial_state = {
         "question": question,
         "employee_location": employee_location,
@@ -244,5 +324,8 @@ def ask_hr(question: str, employee_location: str = None):
         "answer": "",
         "sources": []
     }
+<<<<<<< HEAD
 
+=======
+>>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     return hr_graph.invoke(initial_state)
