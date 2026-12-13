@@ -12,7 +12,8 @@ DB_PATH = DATA_DIR / "employees.db"
 ZIP_PATH = DATA_DIR / "TechNova_HR_RAG_Dataset_v2.zip"
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-LLM_MODEL = "llama-3.3-70b-versatile"
+# LLM_MODEL = "llama-3.3-70b-versatile"
+LLM_MODEL = 'openai/gpt-oss-120b'
 EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 
 CHUNK_SIZE = 800
