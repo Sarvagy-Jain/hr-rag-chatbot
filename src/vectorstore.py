@@ -54,12 +54,9 @@ def retrieve_documents(query: str, details, k: int = 4):
             query, k=k, filter=location_filter
         )
 
-<<<<<<< HEAD
     # Remove exact duplicate chunks
-=======
     # Remove exact duplicate chunks without dropping distinct chunks
     # that happen to come from the same PDF page.
->>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d
     unique_docs = []
     seen = set()
 
@@ -75,7 +72,3 @@ def retrieve_documents(query: str, details, k: int = 4):
             unique_docs.append(doc)
 
     return unique_docs
-<<<<<<< HEAD
-
-=======
->>>>>>> d62be86c54b5340797a9278d59c8fed95341ba5d

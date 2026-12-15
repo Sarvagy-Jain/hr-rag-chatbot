@@ -211,10 +211,12 @@ def understand_query(question: str, employee_location: str = None):
     # Parse JSON returned by LLM
     result = json.loads(response.content)
 
+    print("LLM returned:", result)
+
     # Normalize category BEFORE Pydantic validation
     result["category"] = normalize_category(
         result.get("category")
     )
-
+    print("Normalized category:", result["category"])
     # Validate final structured output
     return QueryDetails.model_validate(result)

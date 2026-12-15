@@ -1,5 +1,6 @@
 
 from typing import TypedDict, Optional
+from pathlib import Path
 
 from langgraph.graph import StateGraph, START, END
 from langchain_groq import ChatGroq
@@ -34,7 +35,7 @@ def understand_node(state: HRState):
         state["question"],
         state.get("employee_location")
     )
-
+    print("Structured query details:", details)
     return {
         "details": details.model_dump()
     }
@@ -246,3 +247,29 @@ def ask_hr(question: str, employee_location: str = None):
     }
 
     return hr_graph.invoke(initial_state)
+
+# 12. Generate graph diagram
+def save_graph_diagram():
+
+    graph_image = hr_graph.get_graph().draw_mermaid_png()
+
+    output_path = Path("hr_graph.png")
+    output_path.write_bytes(graph_image)
+
+    print(f"Graph diagram saved at: {output_path.resolve()}")
+
+
+# 13. Run chatbot from terminal
+if __name__ == "__main__":
+
+    question = input("Enter your HR question: ")
+    location = input("Enter your work location: ")
+
+    # Execute chatbot
+    response = ask_hr(question, location)
+
+    print("\nHR Assistant Response:")
+    print(response["answer"])
+
+    # Generate graph diagram
+    save_graph_diagram()
